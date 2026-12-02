@@ -24,23 +24,29 @@ report() {
     if [ "$2" -eq 0 ]; then echo "  ok    $1: $line"; else echo "  FAIL  $1: $line"; status=1; fi
 }
 
-display=:96
+# The X server picks a free display and writes its number once it accepts
+# connections, so a server another program runs is never used by mistake.
+display=""
+mkfifo "$scratch/display"
 if command -v Xvfb >/dev/null 2>&1; then
-    Xvfb "$display" -screen 0 640x480x24 >/dev/null 2>&1 &
+    Xvfb -displayfd 3 -screen 0 640x480x24 3>"$scratch/display" >/dev/null 2>&1 &
     servers="$servers $!"
 elif command -v Xephyr >/dev/null 2>&1 && [ -n "$DISPLAY" ]; then
-    Xephyr "$display" -screen 640x480 -ac >/dev/null 2>&1 &
+    Xephyr -displayfd 3 -screen 640x480 -ac 3>"$scratch/display" >/dev/null 2>&1 &
     servers="$servers $!"
-else
-    display=""
 fi
-if [ -n "$display" ]; then
-    while [ ! -e "/tmp/.X11-unix/X${display#:}" ]; do sleep 0.1; done
-    out=$(env -u WAYLAND_DISPLAY DISPLAY="$display" SDL_VIDEO_DRIVER=x11 "$binary" 2>&1) && code=0 || code=$?
-    report x11 "$code" "$out"
-else
+if [ -n "$servers" ]; then
+    read -r number <"$scratch/display" || true
+    [ -n "$number" ] && display=":$number"
+fi
+if [ -z "$servers" ]; then
     echo "  FAIL  x11: needs Xvfb, or Xephyr and a display"
     status=1
+elif [ -z "$display" ]; then
+    report x11 1 "the X server did not start"
+else
+    out=$(env -u WAYLAND_DISPLAY DISPLAY="$display" SDL_VIDEO_DRIVER=x11 "$binary" 2>&1) && code=0 || code=$?
+    report x11 "$code" "$out"
 fi
 
 if command -v weston >/dev/null 2>&1; then
