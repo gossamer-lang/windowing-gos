@@ -63,8 +63,10 @@ pub fn screensaver_enabled() -> bool {
 
 /// Moves this process into a systemd scope of its own when it runs in the
 /// cgroup of a service other than `app_id`'s, such as the launcher or shortcut
-/// daemon that started it, so stopping or restarting that service leaves this
-/// process and the programs it starts running. Call it before starting any;
+/// daemon that started it, or in a scope that stops when the OOM killer ends
+/// one of its processes, as a desktop's launcher makes. Stopping or restarting
+/// that unit, or the OOM killer ending one program this process starts, then
+/// leaves the rest running. Call it before starting any;
 /// it returns once the process has moved. Linux only; elsewhere it does
 /// nothing.
 pub fn own_scope(app_id: String) -> Result<(), errors::Error> {
