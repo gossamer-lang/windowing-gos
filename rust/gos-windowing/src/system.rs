@@ -129,9 +129,10 @@ pub fn screensaver_enabled() -> bool {
 
 /// Moves this process into a systemd scope of its own when it runs in the
 /// cgroup of a service other than `app_id`'s, such as the launcher or shortcut
-/// daemon that started it. Stopping or restarting a service ends every process
-/// in its cgroup, programs this one starts later included. Returns once the
-/// process has moved.
+/// daemon that started it, or in a scope that stops when the OOM killer ends
+/// one of its processes, as a desktop's launcher makes. Stopping a unit ends
+/// every process in its cgroup, programs this one starts later included.
+/// Returns once the process has moved.
 #[cfg(target_os = "linux")]
 pub fn own_scope(app_id: &str) -> Result<()> {
     scope::own(app_id)
@@ -193,16 +194,48 @@ mod scope {
             .finish()
     }
 
+    // The OOMPolicy of the scope `unit`, where the manager has a scope by
+    // that name and its release keeps a policy for scopes.
+    fn scope_oom_policy(connection: &zbus::blocking::Connection, unit: &str) -> Option<String> {
+        let reply = connection
+            .call_method(Some(SYSTEMD), PATH, Some(MANAGER), "GetUnit", &(unit,))
+            .ok()?;
+        let path: OwnedObjectPath = reply.body().deserialize().ok()?;
+        let reply = connection
+            .call_method(
+                Some(SYSTEMD),
+                path.as_str(),
+                Some("org.freedesktop.DBus.Properties"),
+                "Get",
+                &("org.freedesktop.systemd1.Scope", "OOMPolicy"),
+            )
+            .ok()?;
+        let value: zbus::zvariant::OwnedValue = reply.body().deserialize().ok()?;
+        String::try_from(value).ok()
+    }
+
     pub(super) fn own(app_id: &str) -> Result<()> {
         // Without the file there is no cgroup to leave.
         let Ok(groups) = std::fs::read_to_string("/proc/self/cgroup") else {
             return Ok(());
         };
-        if foreign_service(&groups, app_id).is_none() {
+        let Some(unit) = unit(&groups) else {
             return Ok(());
-        }
-        let connection =
-            crate::bus::session().ok_or_else(|| Error::new("the session bus is unavailable"))?;
+        };
+        let connection = if foreign_service(unit, app_id) {
+            crate::bus::session().ok_or_else(|| Error::new("the session bus is unavailable"))?
+        } else if unit.ends_with(".scope") {
+            // A scope the process cannot ask about is one it keeps.
+            let Some(connection) = crate::bus::session() else {
+                return Ok(());
+            };
+            if !stops_on_oom(scope_oom_policy(&connection, unit).as_deref()) {
+                return Ok(());
+            }
+            connection
+        } else {
+            return Ok(());
+        };
         let rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .path(PATH)
@@ -257,17 +290,27 @@ mod scope {
         ))
     }
 
-    /// The service unit whose cgroup `groups`, the text of
-    /// `/proc/self/cgroup`, places the process in, when it is a service and
-    /// not one of `app_id`'s own.
-    pub(super) fn foreign_service<'a>(groups: &'a str, app_id: &str) -> Option<&'a str> {
+    /// The unit whose cgroup `groups`, the text of `/proc/self/cgroup`,
+    /// places the process in.
+    pub(super) fn unit(groups: &str) -> Option<&str> {
         // A hybrid hierarchy names systemd's tree; a unified one has one line.
         let path = groups
             .lines()
             .find_map(|l| l.split_once(":name=systemd:").map(|(_, p)| p))
             .or_else(|| groups.lines().find_map(|l| l.strip_prefix("0::")))?;
-        let unit = path.rsplit('/').next()?;
-        (unit.ends_with(".service") && !unit.contains(&escape(app_id))).then_some(unit)
+        path.rsplit('/').next().filter(|u| !u.is_empty())
+    }
+
+    /// Whether `unit` is a service and not one of `app_id`'s own.
+    pub(super) fn foreign_service(unit: &str, app_id: &str) -> bool {
+        unit.ends_with(".service") && !unit.contains(&escape(app_id))
+    }
+
+    /// Whether a scope with OOM policy `policy` stops, ending every process in
+    /// it, when the OOM killer ends one. Without a policy the manager predates
+    /// systemd 253, which keeps such a scope running.
+    pub(super) fn stops_on_oom(policy: Option<&str>) -> bool {
+        policy.is_some_and(|p| p != "continue")
     }
 
     /// `text` as a unit name spells it: bytes other than ASCII letters,
@@ -1421,28 +1464,40 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn another_services_cgroup_is_left_and_a_scope_or_own_service_kept() {
-        use super::scope::foreign_service;
+    fn another_services_cgroup_is_left_and_own_service_kept() {
+        use super::scope::{foreign_service, unit};
         let app = "dev.gossamer.waftty";
         let tree = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/";
         let launcher = format!("{tree}plasma-kglobalaccel.service\n");
-        assert_eq!(
-            foreign_service(&launcher, app),
-            Some("plasma-kglobalaccel.service")
-        );
-        let escaped = format!("{tree}app-feather\\x2dlauncher@autostart.service\n");
-        assert_eq!(
-            foreign_service(&escaped, app),
-            Some("app-feather\\x2dlauncher@autostart.service")
-        );
-        let launched = format!("{tree}app-dev.gossamer.waftty-60c6c0c2.scope\n");
-        assert_eq!(foreign_service(&launched, app), None);
-        let own = format!("{tree}app-dev.gossamer.waftty@autostart.service\n");
-        assert_eq!(foreign_service(&own, app), None);
+        assert_eq!(unit(&launcher), Some("plasma-kglobalaccel.service"));
+        assert!(foreign_service("plasma-kglobalaccel.service", app));
+        assert!(foreign_service(
+            "app-feather\\x2dlauncher@autostart.service",
+            app
+        ));
+        assert!(!foreign_service(
+            "app-dev.gossamer.waftty-60c6c0c2.scope",
+            app
+        ));
+        assert!(!foreign_service(
+            "app-dev.gossamer.waftty@autostart.service",
+            app
+        ));
         let hybrid =
             "12:pids:/user.slice\n1:name=systemd:/user.slice/x/app.slice/launcher.service\n0::/\n";
-        assert_eq!(foreign_service(hybrid, app), Some("launcher.service"));
-        assert_eq!(foreign_service("", app), None);
+        assert_eq!(unit(hybrid), Some("launcher.service"));
+        assert_eq!(unit("0::/\n"), None);
+        assert_eq!(unit(""), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_scope_is_left_only_when_it_stops_on_oom() {
+        use super::scope::stops_on_oom;
+        assert!(stops_on_oom(Some("stop")));
+        assert!(stops_on_oom(Some("kill")));
+        assert!(!stops_on_oom(Some("continue")));
+        assert!(!stops_on_oom(None));
     }
 
     #[cfg(target_os = "linux")]

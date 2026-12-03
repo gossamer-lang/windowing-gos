@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.7 - Scopes that outlive an OOM kill
+
+- `system::own_scope` also leaves a scope that stops when the OOM killer ends one of its processes, as KDE's launcher makes, so one program running out of memory no longer ends the application.
+
 ## 0.4.6 - Gossamer 0.87.0
 
 - Requires Gossamer 0.87.0.
