@@ -2,10 +2,7 @@
 // and presses the pointer, `App::start_drag` offers text from window A, and
 // window B (an SDL drop target) receives it. Needs an X server with XTest;
 // `run.sh` starts a private one.
-use std::{errors, process}
-use std::ffi::Ptr
-use windowing
-use windowing::{DragItem, DragOperation, Event}
+use {std::{errors, process}, std::ffi::Ptr, windowing, windowing::{DragItem, DragOperation, Event}}
 
 #[link(name = "X11")]
 unsafe extern "C" {
@@ -71,7 +68,7 @@ fn run() -> Result<(), errors::Error> {
             }
             Event::DroppedText { window, text, .. } if window == b.id() => dropped = text
             Event::DragFinished { operation, .. } => {
-                finished = f"{operation}"
+                finished = f"{operation:?}"
                 break
             }
             Event::QuitRequested => break

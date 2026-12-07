@@ -14,9 +14,7 @@
 // With `files` the source drags `file:///C:/windows/win.ini` as a
 // `text/uri-list` and the target reports `dropped file: C:\windows\win.ini`.
 
-use std::{env, errors, process}
-use windowing
-use windowing::{DragItem, DragOperation, Event}
+use {std::{env, errors, process}, windowing, windowing::{DragItem, DragOperation, Event}}
 
 fn source(files: bool) -> Result<(), errors::Error> {
     let app = windowing::init("Drag source")?
@@ -42,7 +40,7 @@ fn source(files: bool) -> Result<(), errors::Error> {
                 let _ = app.start_drag(a, #[item], DragOperation::Copy)?
             }
             Event::DragFinished { operation, .. } => {
-                println(f"finished: {operation}")
+                println(f"finished: {operation:?}")
                 return Ok(())
             }
             Event::QuitRequested => return Err(errors::new("quit before the drag finished"))

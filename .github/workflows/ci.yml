@@ -12,7 +12,7 @@ permissions:
 env:
   GOSSAMER_REPO: gossamer-lang/gossamer
   # The toolchain release CI installs: the one this library requires.
-  GOSSAMER_VERSION: v0.87.0
+  GOSSAMER_VERSION: v0.90.0
   # The video driver for every job that needs no display: SDL's
   # `offscreen` driver keeps windows in memory.
   SDL_VIDEO_DRIVER: offscreen
@@ -24,7 +24,7 @@ jobs:
     name: fmt, lint, generated sources
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # A script run inside this project builds the project's bindings, the
       # key generator's included.
       - name: Install SDL's build dependencies
@@ -47,7 +47,7 @@ jobs:
     name: test and tier parity (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install SDL's build dependencies
         run: |
           sudo apt-get update
@@ -102,7 +102,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install SDL's build dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -162,7 +162,7 @@ jobs:
       # SDL_image) drop; the git client fetches over its own TLS stack.
       CARGO_NET_GIT_FETCH_WITH_CLI: ${{ startsWith(matrix.os, 'macos') }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install SDL's build dependencies and a display server (Linux)
         if: runner.os == 'Linux'
@@ -272,7 +272,7 @@ jobs:
           - name: Windows
             os: windows-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Install SDL's build dependencies and a display server (Linux)
         if: runner.os == 'Linux'
@@ -413,9 +413,9 @@ jobs:
       # Gossamer builds for FreeBSD from 0.77.0 on. A named release keeps the
       # installer from asking GitHub's API for the latest one, which answers
       # anonymous calls from shared runners with 403 once they hit its limit.
-      GOSSAMER_VERSION: v0.87.0
+      GOSSAMER_VERSION: v0.90.0
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Test in FreeBSD
         uses: vmactions/freebsd-vm@v1
         with:
@@ -454,7 +454,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           # The release before this commit, built to compare with.
           fetch-depth: 0

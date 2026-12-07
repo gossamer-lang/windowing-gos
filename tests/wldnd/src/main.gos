@@ -5,11 +5,13 @@
 // otherwise the drag starts that program with `--target` as the drop target,
 // which the kiosk shell shows on top, and it reads the data from this
 // process. `run.sh` starts the X server and the compositor.
-use std::{env, errors, ffi, process}
-use std::process::{Command, Stdio}
-use std::ffi::Ptr
-use windowing
-use windowing::{DragItem, DragOperation, Event}
+use {
+    std::{env, errors, ffi, process}
+    std::process::{Command, Stdio}
+    std::ffi::Ptr
+    windowing
+    windowing::{DragItem, DragOperation, Event}
+}
 
 #[link(name = "X11")]
 unsafe extern "C" {
@@ -127,7 +129,7 @@ fn run() -> Result<(), errors::Error> {
             }
             Event::DroppedText { window, text, .. } if window == a.id() => dropped = text
             Event::DragFinished { operation, .. } => {
-                finished = f"{operation}"
+                finished = f"{operation:?}"
                 break
             }
             Event::QuitRequested => break
