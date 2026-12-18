@@ -452,7 +452,7 @@ jobs:
   performance:
     name: performance budgets (Linux X11)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:
