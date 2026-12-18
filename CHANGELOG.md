@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.4.8 - Gossamer 0.90.0
+## 0.4.8 - Gossamer 0.93.3
 
-- Requires Gossamer 0.90.0.
+- Requires Gossamer 0.93.3.
 
 ## 0.4.7 - Scopes that outlive an OOM kill
 

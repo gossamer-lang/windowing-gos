@@ -1,7 +1,7 @@
 [project]
 id = "github.com/gossamer-lang/windowing-gos"
 version = "0.4.8"
-gossamer-version = "^v0.90.0"
+gossamer-version = "^v0.93.3"
 authors = ["Dan Pozmanter"]
 license = "Apache 2.0"
 
